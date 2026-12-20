@@ -2,7 +2,10 @@
 <html lang="zh-TW">
 <head>
   <!-- 引入純 JS 輕量滾輪日期套件 -->
-  <script src="https://cdn.jsdelivr.net/npm/rolldate@3.1.3/dist/rolldate.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/rolldate@3.1.3/dist/rolldate.min.js" crossorigin="anonymous"></script>
+  <!-- 引入 Cloudflare Turnstile 安全驗證腳本 -->
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileApiLoad" async defer></script>
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -1243,6 +1246,84 @@
       transform: translateY(-1px);
     }
 
+
+    /* === 安全防禦強化版新增樣式（Turnstile、蜜罐、錯誤提示、防連點、隱私權頁尾） === */
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .turnstile-row {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding-top: 4px;
+    }
+
+    .turnstile-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* 視覺隱藏蜜罐欄位（供偵測自動化機器人，不影響螢幕閱讀器與鍵盤焦點） */
+    .hp-trap-field {
+      position: absolute !important;
+      left: -9999px !important;
+      top: -9999px !important;
+      width: 1px !important;
+      height: 1px !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      overflow: hidden !important;
+    }
+
+    /* 表單錯誤或驗證提示橫幅 */
+    .form-error-notice {
+      background: #fff5f5;
+      border: 1.5px solid #c95b5b;
+      border-radius: 10px;
+      padding: 11px 16px;
+      margin-bottom: 16px;
+      text-align: center;
+      color: #8f2d2d;
+      font-size: 0.92rem;
+      font-weight: 500;
+      line-height: 1.55;
+      box-shadow: 0 3px 10px rgba(184, 59, 59, 0.1);
+      animation: noticeFadeIn 0.25s ease-out;
+    }
+
+    /* 網頁底部資料用途與隱私權說明 */
+    .privacy-footer {
+      margin-top: 24px;
+      margin-bottom: 16px;
+      padding: 16px 18px;
+      background: #fcfbfa;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      line-height: 1.7;
+    }
+
+    .privacy-footer-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--accent-brown);
+      margin-bottom: 6px;
+    }
+
+    .privacy-footer p {
+      margin-bottom: 4px;
+    }
+
+    .privacy-footer p:last-child {
+      margin-bottom: 0;
+    }
   </style>
 </head>
 <body>
@@ -1262,22 +1343,22 @@
   <!-- 參數配置列（僅保留西曆國曆輸入模式） -->
   <div class="control-panel">
     <div class="form-group">
-      <label>暱稱</label>
-      <input type="text" id="userName" placeholder="請輸入姓名或稱呼" />
+      <label for="userName">暱稱</label>
+      <input type="text" id="userName" maxlength="50" placeholder="請輸入姓名或稱呼" />
     </div>
 
     <div class="form-group">
-      <label>Email</label>
-      <input type="email" id="userEmail" placeholder="example@gmail.com" />
+      <label for="userEmail">Email</label>
+      <input type="email" id="userEmail" maxlength="100" placeholder="example@gmail.com" />
     </div>
 
     <div class="form-group" id="solarDateGroup">
-      <label>西曆出生年月日</label>
+      <label for="solarDate">西曆出生年月日</label>
       <input type="text" id="solarDate" readonly placeholder="點擊選擇日期" style="cursor: pointer;" />
     </div>
 
     <div class="form-group">
-      <label>出生時辰</label>
+      <label for="hourBranch">出生時辰</label>
       <select id="hourBranch">
         <option value="0" selected>子時 (23:00 - 01:00)</option>
         <option value="1">丑時 (01:00 - 03:00)</option>
@@ -1295,15 +1376,30 @@
     </div>
 
     <div class="form-group">
-      <label>性別</label>
+      <label for="gender">性別</label>
       <select id="gender">
         <option value="M">男</option>
         <option value="F" selected>女</option>
       </select>
     </div>
 
-    <button class="btn-primary" onclick="generateChart(true)">一鍵排盤</button>
+    <!-- 隱藏蜜罐欄位（防止自動化機器人填寫，真人使用者不可見） -->
+    <div class="hp-trap-field" aria-hidden="true">
+      <label for="_hp_field">請勿填寫此欄位</label>
+      <input type="text" id="_hp_field" name="_hp_field" tabindex="-1" autocomplete="off" value="" />
+    </div>
+
+    <button type="button" id="submitChartBtn" class="btn-primary" onclick="generateChart(true)">一鍵排盤</button>
+
+    <!-- Cloudflare Turnstile 安全驗證區塊（上線前請將 JS 中 TURNSTILE_SITE_KEY 替換為實際 Site Key） -->
+    <div class="turnstile-row">
+      <div id="turnstileWidget"></div>
+      <div id="turnstileHint" class="turnstile-hint" style="display: none;"></div>
+    </div>
   </div>
+
+  <!-- 表單驗證與錯誤提示容器 -->
+  <div id="formErrorNotice" class="form-error-notice" role="alert" style="display: none;"></div>
   
   <!-- 排盤完成提醒容器 -->
   <div id="chartReadyNotice" class="chart-ready-notice" style="display: none;"></div>
@@ -1442,6 +1538,14 @@
       排盤後將自動為您推演命宮與十年大運報告，點選命盤任一宮位可即時切換解析...
     </div>
   </div>
+
+  <!-- 資料用途與隱私權說明範本（請依實際營運資訊修改括號內文字） -->
+  <footer class="privacy-footer" aria-label="資料用途與隱私權說明">
+    <div class="privacy-footer-title">資料用途與隱私權說明</div>
+    <p>1. <strong>蒐集項目與用途</strong>：當您點選「一鍵排盤」時，本網站僅會紀錄您輸入之暱稱、Email、西曆出生年月日、出生時辰、性別及排盤結果摘要，用於提供命盤解析服務、優化系統體驗，以及於您主動預約一對一諮詢時聯繫使用，絕不販售、出租或任意提供予無關第三方。</p>
+    <p>2. <strong>安全驗證機制</strong>：為防止惡意程式濫用，本網站採用 Cloudflare Turnstile 人機驗證服務保護表單送出安全，該驗證服務將依 Cloudflare 隱私權政策運作。</p>
+    <p>3. <strong>資料權利與聯繫方式</strong>：您隨時可聯繫我們查詢、更正或請求刪除您的排盤紀錄。如有任何疑問或刪除需求，請聯繫：<strong>[請填入您的聯絡 Email 或官方 Instagram 帳號]</strong>。</p>
+  </footer>
 </div>
 
 <!-- 手機版右下角懸浮按鈕：回到命盤 -->
@@ -1453,19 +1557,162 @@
 <script>
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwie9M98yE6QgfaLq5u7cYVL_oCKdWv48sJfLqkZVj6kGllqiHpRuwxJECApGdMT1E38w/exec";
 
-async function logChartRecord(chart) {
-  if (!GAS_WEBAPP_URL || !GAS_WEBAPP_URL.startsWith("https://")) {
-    console.warn("尚未設定有效的 Google Apps Script 網址（網址必須為 https:// 開頭）");
+// 上線前請將 YOUR_TURNSTILE_SITE_KEY 替換為您的 Cloudflare Turnstile Site Key
+const TURNSTILE_SITE_KEY = "YOUR_TURNSTILE_SITE_KEY";
+
+let isSubmittingChart = false;
+let currentTurnstileToken = "";
+let turnstileWidgetId = null;
+
+// 判斷是否為本地 file:// 開啟或尚未填入正式 Site Key
+function isTurnstileConfigured() {
+  return (
+    typeof TURNSTILE_SITE_KEY === "string" &&
+    TURNSTILE_SITE_KEY.trim() !== "" &&
+    TURNSTILE_SITE_KEY !== "YOUR_TURNSTILE_SITE_KEY"
+  );
+}
+
+function isLocalFileProtocol() {
+  return window.location.protocol === "file:";
+}
+
+function isLocalPreviewMode() {
+  return isLocalFileProtocol() || !isTurnstileConfigured();
+}
+
+function setTurnstileHint(message) {
+  const hintEl = document.getElementById("turnstileHint");
+  if (!hintEl) return;
+  if (message) {
+    hintEl.textContent = message;
+    hintEl.style.display = "block";
+  } else {
+    hintEl.textContent = "";
+    hintEl.style.display = "none";
+  }
+}
+
+// 由 Cloudflare Turnstile api.js 載入完成後自動呼叫（explicit 模式）
+function onTurnstileApiLoad() {
+  const container = document.getElementById("turnstileWidget");
+  if (!container) return;
+
+  if (!isTurnstileConfigured()) {
+    setTurnstileHint("本地預覽模式：尚未設定 Turnstile Site Key，仍可直接體驗排盤（不寫入雲端紀錄）。");
     return;
   }
 
+  if (isLocalFileProtocol()) {
+    setTurnstileHint("本地檔案模式（file://）不支援 Turnstile 網域驗證，仍可直接體驗排盤；部署至 GitHub Pages 後即會自動啟用驗證。");
+    return;
+  }
+
+  if (window.turnstile && typeof window.turnstile.render === "function") {
+    try {
+      turnstileWidgetId = window.turnstile.render(container, {
+        sitekey: TURNSTILE_SITE_KEY.trim(),
+        theme: "light",
+        language: "zh-tw",
+        callback: onTurnstileSuccess,
+        "expired-callback": onTurnstileExpired,
+        "error-callback": onTurnstileError
+      });
+      setTurnstileHint("");
+    } catch (e) {
+      setTurnstileHint("安全驗證元件初始化失敗，請確認 Turnstile Site Key 與允許網域設定。");
+    }
+  }
+}
+
+// HTML 跳脫工具函式（防止 DOM XSS 注入攻擊）
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Cloudflare Turnstile 回呼函式
+function onTurnstileSuccess(token) {
+  currentTurnstileToken = token || "";
+  hideFormError();
+}
+
+function onTurnstileExpired() {
+  currentTurnstileToken = "";
+  showFormError("安全驗證已過期，請重新勾選驗證後再送出。");
+}
+
+function onTurnstileError() {
+  currentTurnstileToken = "";
+  // 僅在正式環境已設定金鑰時提示，避免本地開發干擾畫面
+  if (!isLocalPreviewMode()) {
+    setTurnstileHint("安全驗證暫時無法完成，請檢查網路狀態、允許網域設定或重新整理頁面。");
+  }
+}
+
+function getTurnstileToken() {
+  if (currentTurnstileToken) {
+    return currentTurnstileToken;
+  }
+  try {
+    if (window.turnstile && typeof window.turnstile.getResponse === "function") {
+      const resp = turnstileWidgetId !== null
+        ? window.turnstile.getResponse(turnstileWidgetId)
+        : window.turnstile.getResponse();
+      if (resp) return resp;
+    }
+  } catch (e) {}
+  const hiddenInput = document.querySelector('input[name="cf-turnstile-response"]');
+  return hiddenInput ? hiddenInput.value.trim() : "";
+}
+
+function resetTurnstileWidget() {
+  currentTurnstileToken = "";
+  try {
+    if (window.turnstile && typeof window.turnstile.reset === "function") {
+      if (turnstileWidgetId !== null) {
+        window.turnstile.reset(turnstileWidgetId);
+      } else {
+        window.turnstile.reset();
+      }
+    }
+  } catch (e) {}
+}
+
+function showFormError(message) {
+  const errEl = document.getElementById("formErrorNotice");
+  if (errEl) {
+    errEl.textContent = message;
+    errEl.style.display = "block";
+  }
+  showToast(message);
+}
+
+function hideFormError() {
+  const errEl = document.getElementById("formErrorNotice");
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.style.display = "none";
+  }
+}
+
+async function logChartRecord(chart, cfToken) {
+  if (!GAS_WEBAPP_URL || !GAS_WEBAPP_URL.startsWith("https://")) {
+    return { ok: false, message: "系統尚未設定有效的後端服務網址，請聯繫管理員。" };
+  }
+
   const mingPalace = chart.palaces[chart.posMing];
-  const mingStars = (mingPalace.majorStars.length > 0) 
-    ? mingPalace.majorStars.join("、") 
+  const mingStars = (mingPalace.majorStars.length > 0)
+    ? mingPalace.majorStars.join("、")
     : "命無主星";
-    
+
   const userName = document.getElementById("userName") ? document.getElementById("userName").value.trim() : "";
   const userEmail = document.getElementById("userEmail") ? document.getElementById("userEmail").value.trim() : "";
+  const hpFieldVal = document.getElementById("_hp_field") ? document.getElementById("_hp_field").value : "";
 
   const payload = {
     userName: userName,
@@ -1476,19 +1723,42 @@ async function logChartRecord(chart) {
     gender: chart.meta.gender,
     bazi: `${chart.meta.yearStem}${chart.meta.yearBranch}年 / ${chart.meta.month}月 / ${chart.meta.day}日 / ${chart.meta.hourBranch}時`,
     bureau: chart.meta.bureau,
-    mingMajorStars: mingStars
+    mingMajorStars: mingStars,
+    cfToken: cfToken,
+    _hp_field: hpFieldVal
   };
 
   try {
-    await fetch(GAS_WEBAPP_URL, {
+    // 採用 text/plain;charset=utf-8 作為 CORS 簡單請求，避免觸發 preflight 並可正常讀取 GAS JSON 回應
+    const response = await fetch(GAS_WEBAPP_URL, {
       method: "POST",
-      mode: "no-cors",
+      redirect: "follow",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload)
     });
-    console.log("✅ 排盤資料已成功送出至 Google Sheet！");
+
+    if (!response.ok) {
+      return { ok: false, message: "伺服器暫時無法回應，請稍後再試。" };
+    }
+
+    let result = null;
+    try {
+      result = await response.json();
+    } catch (jsonErr) {
+      return { ok: false, message: "伺服器回應格式異常，請稍後再試。" };
+    }
+
+    if (result && result.status === "success") {
+      return { ok: true, message: result.message || "排盤資料已成功送出。" };
+    }
+
+    return {
+      ok: false,
+      message: (result && result.message) ? result.message : "安全驗證或資料寫入失敗，請重新驗證後再試。"
+    };
   } catch (err) {
     console.error("❌ 傳送至 Google Sheet 失敗：", err);
+    return { ok: false, message: "網路連線異常，資料未能完成送出，請稍後再試。" };
   }
 }
 
@@ -1924,17 +2194,49 @@ function inspectPalace(targetBranchIdx, isUserClick = false) {
   renderPalaceAnalysis(pCurrent.name);
   
   // 僅在「使用者手動點擊」且為「手機／平板尺寸（寬度 <= 768px）」時平滑捲動
-  <!-- if (isUserClick && window.innerWidth <= 768) { -->
-    <!-- const aiSectionEl = document.querySelector(".ai-section"); -->
-    <!-- if (aiSectionEl) { -->
-      <!-- smoothScrollToElement(aiSectionEl, 12, 900); -->
-    <!-- } -->
-  <!-- } -->
+  // if (isUserClick && window.innerWidth <= 768) {
+  //   const aiSectionEl = document.querySelector(".ai-section");
+  //   if (aiSectionEl) {
+  //     smoothScrollToElement(aiSectionEl, 12, 900);
+  //   }
+  // }
 }
 
-function generateChart(isManual = false) {
+async function generateChart(isManual = false) {
   const sDateVal = document.getElementById("solarDate").value;
-  if (!sDateVal) return;
+  if (!sDateVal) {
+    if (isManual) {
+      showFormError("請先選擇西曆出生年月日。");
+    }
+    return;
+  }
+
+  // 防連點保護：送出處理中時忽略重複點擊
+  if (isManual && isSubmittingChart) {
+    return;
+  }
+
+  // 手動點擊「一鍵排盤」時先進行前端基本格式與 Turnstile 驗證檢查
+  let cfToken = "";
+  if (isManual) {
+    hideFormError();
+
+    const userEmailEl = document.getElementById("userEmail");
+    const userEmailVal = userEmailEl ? userEmailEl.value.trim() : "";
+    if (userEmailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmailVal)) {
+      showFormError("Email 格式不正確，請確認後再試。");
+      if (userEmailEl) userEmailEl.focus();
+      return;
+    }
+
+    if (!isLocalPreviewMode()) {
+      cfToken = getTurnstileToken();
+      if (!cfToken) {
+        showFormError("請先完成下方安全驗證後，再點擊「一鍵排盤」。");
+        return;
+      }
+    }
+  }
 
   const [sy, sm, sd] = sDateVal.split("-").map(Number);
   const sDate = new Date(sy, sm - 1, sd);
@@ -1959,18 +2261,56 @@ function generateChart(isManual = false) {
     gengMode
   });
 
-  renderChart(chart);
-  
-  if (isManual) {
+  // 頁面初始化預設排盤，或本地預覽模式（file:// 或尚未填入正式 Site Key）直接排盤不寫入雲端
+  if (!isManual || isLocalPreviewMode()) {
+    renderChart(chart);
+    if (isManual && isLocalPreviewMode()) {
+      const rawName = document.getElementById("userName") ? document.getElementById("userName").value.trim() : "";
+      const displayName = rawName ? rawName : "朋友";
+      const noticeEl = document.getElementById("chartReadyNotice");
+      if (noticeEl) {
+        noticeEl.innerHTML = `✨ 親愛的 <span class="highlight-name">${escapeHtml(displayName)}</span>，您的專屬命盤已排定完成！（目前為本地預覽模式，未寫入雲端試算表）📸`;
+        noticeEl.style.display = "block";
+      }
+    }
+    return;
+  }
+
+  // 鎖定按鈕避免重複提交
+  const submitBtn = document.getElementById("submitChartBtn");
+  const originalBtnText = submitBtn ? submitBtn.textContent : "一鍵排盤";
+  isSubmittingChart = true;
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = "驗證與排盤中...";
+  }
+
+  try {
+    const res = await logChartRecord(chart, cfToken);
+    if (!res.ok) {
+      showFormError(res.message);
+      return;
+    }
+
+    renderChart(chart);
+
     const rawName = document.getElementById("userName") ? document.getElementById("userName").value.trim() : "";
     const displayName = rawName ? rawName : "朋友";
-    
+
     const noticeEl = document.getElementById("chartReadyNotice");
     if (noticeEl) {
-      noticeEl.innerHTML = `✨ 親愛的 <span class="highlight-name">${displayName}</span>，您的專屬命盤已排定完成！點選命盤中任一宮位即可切換專屬解析，下方還有流年運勢解析，建議可先<strong>截圖儲存</strong>命盤喔！📸`;
+      // 使用 escapeHtml 防止暱稱欄位觸發 XSS 注入
+      noticeEl.innerHTML = `✨ 親愛的 <span class="highlight-name">${escapeHtml(displayName)}</span>，您的專屬命盤已排定完成！點選命盤中任一宮位即可切換專屬解析，下方還有流年運勢解析，建議可先<strong>截圖儲存</strong>命盤喔！📸`;
       noticeEl.style.display = "block";
     }
-    logChartRecord(chart);
+  } finally {
+    // 無論成功或失敗，皆重置 Turnstile 狀態並解除按鈕鎖定，避免二次送出時 Token 過期
+    resetTurnstileWidget();
+    isSubmittingChart = false;
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalBtnText;
+    }
   }
 }
 
@@ -3528,6 +3868,11 @@ window.onload = () => {
     aiSec.classList.toggle("is-hidden", !ENABLE_AI_SECTION);
   }
   initDefaultDateTime();
+  if (!isTurnstileConfigured()) {
+    setTurnstileHint("本地預覽模式：尚未設定 Turnstile Site Key，仍可直接體驗排盤（不寫入雲端紀錄）。");
+  } else if (isLocalFileProtocol()) {
+    setTurnstileHint("本地檔案模式（file://）不支援 Turnstile 網域驗證，仍可直接體驗排盤；部署至 GitHub Pages 後即會自動啟用驗證。");
+  }
   
   new Rolldate({
     el: '#solarDate',
