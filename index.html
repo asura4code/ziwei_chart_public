@@ -1558,7 +1558,7 @@
 const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwie9M98yE6QgfaLq5u7cYVL_oCKdWv48sJfLqkZVj6kGllqiHpRuwxJECApGdMT1E38w/exec";
 
 // 上線前請將 YOUR_TURNSTILE_SITE_KEY 替換為您的 Cloudflare Turnstile Site Key
-const TURNSTILE_SITE_KEY = "YOUR_TURNSTILE_SITE_KEY";
+const TURNSTILE_SITE_KEY = "0x4AAAAAAG44nsyreszdnacm";
 
 let isSubmittingChart = false;
 let currentTurnstileToken = "";
@@ -1569,7 +1569,7 @@ function isTurnstileConfigured() {
   return (
     typeof TURNSTILE_SITE_KEY === "string" &&
     TURNSTILE_SITE_KEY.trim() !== "" &&
-    TURNSTILE_SITE_KEY !== "YOUR_TURNSTILE_SITE_KEY"
+    TURNSTILE_SITE_KEY !== "0x4AAAAAAG44nsyreszdnacm"
   );
 }
 
